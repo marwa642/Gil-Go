@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gil & Go – ODsay transit test</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 20px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 20px; }
+  button { font-size: 16px; padding: 10px 16px; margin: 4px 4px 4px 0; border: 0; border-radius: 8px; background: #2563eb; color: #fff; }
+  .route { border: 1px solid #ddd; border-radius: 10px; padding: 12px; margin: 12px 0; }
+  .route h3 { margin: 0 0 6px; font-size: 16px; }
+  .step { margin: 4px 0; font-size: 14px; }
+  .err { color: #b91c1c; white-space: pre-wrap; }
+  pre { background: #f4f4f4; padding: 10px; overflow-x: auto; font-size: 12px; max-height: 300px; }
+</style>
+</head>
+<body>
+<h1>ODsay test: Seomyeon → Haeundae</h1>
+<button onclick="runTest(0)">Test in Korean</button>
+<button onclick="runTest(1)">Test in English</button>
+<div id="out"></div>
+
+<script>
+// ODsay URI key (works only from marwa642.github.io)
+const ODSAY_KEY = 's2rDCuEJiyB3HlOMnLVGYj+GmquE++DBa1wgqaQWSQA';
+
+// Seomyeon Station → Haeundae Station (Busan)
+const START = { x: 129.0592, y: 35.1577 };
+const END   = { x: 129.1586, y: 35.1631 };
+
+async function runTest(lang) {
+  const out = document.getElementById('out');
+  out.innerHTML = 'Searching…';
+
+  const url = 'https://api.odsay.com/v1/api/searchPubTransPathT'
+    + '?SX=' + START.x + '&SY=' + START.y
+    + '&EX=' + END.x + '&EY=' + END.y
+    + '&lang=' + lang
+    + '&apiKey=' + encodeURIComponent(ODSAY_KEY); // the + signs in the key must be encoded
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+
+    if (data.error) {
+      const e = Array.isArray(data.error) ? data.error[0] : data.error;
+      out.innerHTML = '<p class="err">ODsay error ' + (e.code || '') + ': ' + (e.message || e.msg || JSON.stringify(e)) + '</p>'
+        + '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+      return;
+    }
+
+    const paths = (data.result && data.result.path) || [];
+    if (!paths.length) {
+      out.innerHTML = '<p class="err">No routes found.</p><pre>' + JSON.stringify(data, null, 2) + '</pre>';
+      return;
+    }
+
+    out.innerHTML = '<p>✅ It works! Found ' + paths.length + ' routes. Showing the top 3.</p>';
+    paths.slice(0, 3).forEach((p, i) => {
+      const info = p.info;
+      const type = p.pathType === 1 ? 'Subway' : p.pathType === 2 ? 'Bus' : 'Subway + Bus';
+      let html = '<div class="route"><h3>Route ' + (i + 1) + ' · ' + type + ' · ' + info.totalTime + ' min · ₩' + info.payment
+        + ' · transfers: ' + (info.busTransitCount + info.subwayTransitCount - 1) + '</h3>';
+
+      p.subPath.forEach(s => {
+        if (s.trafficType === 3) {
+          if (s.distance > 0) html += '<div class="step">🚶 Walk ' + s.distance + 'm (' + s.sectionTime + ' min)</div>';
+        } else if (s.trafficType === 1) {
+          html += '<div class="step">🚇 ' + s.lane[0].name + ': ' + s.startName + ' → ' + s.endName
+            + ' (' + s.stationCount + ' stops, ' + s.sectionTime + ' min)</div>';
+        } else if (s.trafficType === 2) {
+          html += '<div class="step">🚌 Bus ' + s.lane.map(l => l.busNo).join(' / ') + ': ' + s.startName + ' → ' + s.endName
+            + ' (' + s.stationCount + ' stops, ' + s.sectionTime + ' min)</div>';
+        }
+      });
+      out.innerHTML += html + '</div>';
+    });
+  } catch (err) {
+    out.innerHTML = '<p class="err">Request failed: ' + err.message + '</p>';
+  }
+}
+</script>
+</body>
+</html>
